@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Expense, Investment & Split Dashboard (₹)</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-alt: #162032;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #10b981;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --purple: #a855f7;
+      --cyan: #06b6d4;
+      --teal: #14b8a6;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      width: 100%;
+      min-height: 100vh;
+      padding: 16px 24px;
+    }
+
+    /* Private Lock Screen Overlay */
+    .lock-screen {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .lock-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px 24px;
+      width: 100%;
+      max-width: 360px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .lock-card h2 { margin: 0; font-size: 1.35rem; }
+    .lock-card p { margin: 0; font-size: 0.88rem; color: var(--muted); }
+    .lock-error { color: var(--red); font-size: 0.84rem; min-height: 18px; }
+
+    /* Top Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .topbar h1 { font-size: 1.4rem; margin: 0; }
+    .topbar-actions {
+      display: flex;
+      flex: 1;
+      min-width: 260px;
+      max-width: 820px;
+      gap: 8px;
+      align-items: center;
+    }
+
+    input, select, button {
+      padding: 11px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    input:focus, select:focus { outline: 2px solid var(--accent); border-color: transparent; }
+    .search-input { flex: 1; width: 100%; }
+
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button.secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+    button.secondary.active-toggle { border-color: var(--accent); color: var(--accent); }
+    button.danger { background: var(--red); color: white; padding: 6px 10px; font-size: 0.8rem; }
+    button.edit { background: var(--amber); color: #0f172a; padding: 6px 10px; font-size: 0.8rem; }
+    button.settle { background: var(--green); color: #0f172a; padding: 6px 10px; font-size: 0.8rem; }
+
+    /* 6-Card KPI Dashboard */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px;
+    }
+    .stat-label { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-value { font-size: 1.4rem; font-weight: 700; margin-top: 6px; }
+    .stat-sub { font-size: 0.76rem; color: var(--muted); margin-top: 4px; }
+    .green-text { color: var(--green); }
+    .red-text { color: var(--red); }
+    .amber-text { color: var(--amber); }
+    .purple-text { color: var(--purple); }
+    .cyan-text { color: var(--cyan); }
+    .teal-text { color: var(--teal); }
+
+    /* Charts Grid */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .chart-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .chart-box { position: relative; height: 220px; width: 100%; }
+
+    /* Collapsible Filter Drawer */
+    .filter-drawer {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 18px;
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .filter-drawer.open { display: flex; }
+    .drawer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .filter-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+    }
+    .filter-row select, .filter-row input { width: 100%; }
+
+    /* Add/Edit Form */
+    .form-box {
+      background: var(--surface);
+      padding: 18px;
+      border-radius: 12px;
+      margin-bottom: 20px;
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      border: 1px solid var(--border);
+      max-width: 780px;
+    }
+    .form-box.open { display: flex; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .form-box input, .form-box select { width: 100%; }
+
+    .quick-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .q-pill {
+      background: var(--bg);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 16px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .q-pill:hover { border-color: var(--accent); color: var(--text); }
+
+    .stats-bar {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border-left: 4px solid var(--red);
+    }
+    .card.type-income { border-left-color: var(--green); }
+    .card.type-invested { border-left-color: var(--cyan); }
+    .card.type-invreturn { border-left-color: var(--teal); }
+    .card.type-toreceive { border-left-color: var(--purple); }
+    .card.type-topay { border-left-color: var(--amber); }
+
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .type-pill {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 5px;
+      margin-bottom: 5px;
+      background: var(--surface-alt);
+    }
+    .cat-title { font-size: 1.05rem; font-weight: 600; }
+    .amount-badge { font-size: 1.15rem; font-weight: 700; white-space: nowrap; }
+    .meta-line { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+    .person-tag { color: var(--accent); font-weight: 600; }
+    .note-line { font-size: 0.88rem; color: #cbd5e1; margin: 10px 0 4px; }
+    .card-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+    @media (max-width: 640px) {
+      body { padding: 14px; }
+      .topbar-actions { width: 100%; max-width: 100%; }
+      .form-grid { grid-template-columns: 1fr; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Private PIN Lock Screen -->
+  <div id="lockScreen" class="lock-screen">
+    <div class="lock-card">
+      <h2>🔒 Private Finance Vault</h2>
+      <p>Enter your secret PIN to unlock your personal Google Sheet.</p>
+      <input type="password" id="pinInput" placeholder="Enter Secret PIN..." onkeydown="if(event.key==='Enter') unlockApp()" />
+      <button type="button" onclick="unlockApp()">Unlock Dashboard</button>
+      <div id="lockError" class="lock-error"></div>
+    </div>
+  </div>
+
+  <!-- Main App Container -->
+  <div id="appContent" style="display:none;">
+    <div class="topbar">
+      <h1>Finance & Portfolio Tracker</h1>
+      <div class="topbar-actions">
+        <input type="text" id="searchInput" class="search-input" placeholder="Search stock, IPO, bond, person, note..." oninput="renderAll()" />
+        <button type="button" id="filterToggleBtn" class="secondary" onclick="toggleFilters()">Filters</button>
+        <button type="button" class="secondary" onclick="lockApp()" title="Lock App">🔒</button>
+        <button type="button" onclick="toggleForm()">+ Add</button>
+      </div>
+    </div>
+
+    <div class="summary-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total Spent (Expense)</div>
+        <div class="stat-value red-text" id="totalExpense">₹0</div>
+        <div class="stat-sub" id="topMethodText">Top method: -</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Income</div>
+        <div class="stat-value green-text" id="totalIncome">₹0</div>
+        <div class="stat-sub" id="netCashText">Available Cash: ₹0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Invested</div>
+        <div class="stat-value cyan-text" id="totalInvested">₹0</div>
+        <div class="stat-sub">Shares, Bonds, IPO & Funds</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Investment Returns</div>
+        <div class="stat-value teal-text" id="totalInvReturn">₹0</div>
+        <div class="stat-sub" id="invNetText">Net Inv Flow: ₹0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Get From Others</div>
+        <div class="stat-value purple-text" id="totalToReceive">₹0</div>
+        <div class="stat-sub">Lent / splits owed to you</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Need To Pay Others</div>
+        <div class="stat-value amber-text" id="totalToPay">₹0</div>
+        <div class="stat-sub">Borrowed / pending dues</div>
+      </div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-title">All Money Flows (₹)</div>
+        <div class="chart-box"><canvas id="overviewChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Daily Expenses by Category (₹)</div>
+        <div class="chart-box"><canvas id="expenseCatChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Investments Breakdown (Shares / Bond / IPO)</div>
+        <div class="chart-box"><canvas id="investCatChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Payment Methods Used (Count & ₹)</div>
+        <div class="chart-box"><canvas id="paymentChart"></canvas></div>
+      </div>
+    </div>
+
+    <div id="filterDrawer" class="filter-drawer">
+      <div class="drawer-header">
+        <span>Filter Ledger (Defaults to Current Month)</span>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="secondary" style="padding: 4px 10px; font-size: 0.8rem;" onclick="exportCSV()">Export CSV</button>
+          <button type="button" class="secondary" style="padding: 4px 10px; font-size: 0.8rem;" onclick="resetFilters()">Show All Time</button>
+        </div>
+      </div>
+      <div class="filter-row">
+        <input type="month" id="monthFilter" onchange="renderAll()" />
+        <select id="typeFilter" onchange="renderAll()">
+          <option value="ALL">All Types</option>
+          <option value="Expense">Expense (Spent)</option>
+          <option value="Income">Income (Received)</option>
+          <option value="Invested">Invested (Shares / Bond / IPO)</option>
+          <option value="Inv Return">Investment Return (Profit / Dividend)</option>
+          <option value="To Receive">Get From Others (To Receive)</option>
+          <option value="To Pay">Need To Pay Others (To Pay)</option>
+        </select>
+        <select id="categoryFilter" onchange="renderAll()">
+          <option value="ALL">All Categories</option>
+        </select>
+        <select id="paymentFilter" onchange="renderAll()">
+          <option value="ALL">All Payment Methods</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="txForm" class="form-box">
+      <h3 id="formTitle" style="margin:0;">Add Entry</h3>
+      <input type="hidden" id="editId" />
+
+      <div class="quick-pills">
+        <span class="q-pill" onclick="applyPreset('Expense', 'Food & Snacks', 'UPI')">+ Food Expense</span>
+        <span class="q-pill" onclick="applyPreset('Income', 'Pocket Money', 'UPI')">+ Income</span>
+        <span class="q-pill" onclick="applyPreset('Invested', 'Shares / Stocks', 'Bank Transfer')">+ Buy Shares</span>
+        <span class="q-pill" onclick="applyPreset('Invested', 'IPO', 'UPI')">+ Apply IPO</span>
+        <span class="q-pill" onclick="applyPreset('Invested', 'Bonds', 'Bank Transfer')">+ Buy Bond</span>
+        <span class="q-pill" onclick="applyPreset('Inv Return', 'Dividends / Interest', 'Bank Transfer')">+ Inv Return</span>
+        <span class="q-pill" onclick="applyPreset('To Receive', 'Friend Split', 'UPI')">+ Friend Owes Me</span>
+      </div>
+
+      <div class="form-grid">
+        <select id="typeInput" onchange="onTypeChange()">
+          <option value="Expense">Expense (I Spent)</option>
+          <option value="Income">Income (I Received)</option>
+          <option value="Invested">Invested (Shares / Bond / IPO)</option>
+          <option value="Inv Return">Inv Return (Dividend / Profit / Maturity)</option>
+          <option value="To Receive">To Receive (Friend Owes Me)</option>
+          <option value="To Pay">To Pay (I Owe Someone)</option>
+        </select>
+        <input type="number" id="amountInput" placeholder="Amount (₹)" step="0.01" required />
+      </div>
+
+      <div class="form-grid">
+        <input type="text" id="categoryInput" list="catOptions" placeholder="Category (e.g. Food, Shares / Stocks, IPO, Bonds)" required />
+        <input type="text" id="paymentInput" list="payOptions" placeholder="Method (UPI, Bank Transfer, Cash, Card)" required />
+      </div>
+
+      <datalist id="catOptions">
+        <option value="Food & Snacks"></option>
+        <option value="Travel & Fuel"></option>
+        <option value="College & Study"></option>
+        <option value="Bills & Recharge"></option>
+        <option value="Shopping"></option>
+        <option value="Shares / Stocks"></option>
+        <option value="IPO"></option>
+        <option value="Bonds"></option>
+        <option value="Mutual Funds"></option>
+        <option value="Gold / FD"></option>
+        <option value="Dividends / Interest"></option>
+        <option value="Stock / IPO Profit"></option>
+        <option value="Friend Split"></option>
+        <option value="Pocket Money"></option>
+        <option value="Freelance / Salary"></option>
+      </datalist>
+      <datalist id="payOptions">
+        <option value="UPI"></option>
+        <option value="Bank Transfer"></option>
+        <option value="ASBA / Demat"></option>
+        <option value="Cash"></option>
+        <option value="Debit Card"></option>
+        <option value="Credit Card"></option>
+      </datalist>
+
+      <div class="form-grid">
+        <input type="text" id="personInput" placeholder="Person or Stock/Bond/IPO Name (Optional)" />
+        <input type="date" id="dateInput" required />
+      </div>
+
+      <input type="text" id="noteInput" placeholder="Note (e.g. Bought 5 shares @ ₹420, Canteen lunch)" />
+
+      <div style="display:flex; gap:10px;">
+        <button type="button" onclick="saveTx()" id="saveBtn" style="flex:1;">Save Entry</button>
+        <button type="button" class="secondary" onclick="toggleForm()">Cancel</button>
+      </div>
+    </div>
+
+    <div class="stats-bar">
+      <span id="statusMsg">Loading ledger...</span>
+    </div>
+    <div id="txGrid" class="grid"></div>
+  </div>
+
+<script>
+  const BASE_API_URL = "https://script.google.com/macros/s/AKfycbyypRCEQS56sdD8Fg3m7P60Y_7r-guGANUx8J9Z82-3v5QGNw-DGO6lUbVZH0Hgc1Hmbg/exec"; // <-- PASTE YOUR /exec URL (WITHOUT ?key=...)
+  const PIN_STORAGE_KEY = "finance_private_pin";
+  const CACHE_KEY = "finance_portfolio_tracker_v3";
+  let currentPin = localStorage.getItem(PIN_STORAGE_KEY) || "";
+  let allTx = [];
+  let lastFiltered = [];
+  let charts = {};
+
+  function getApiUrl() {
+    return `${BASE_API_URL}?key=${encodeURIComponent(currentPin)}`;
+  }
+
+  async function unlockApp() {
+    const input = document.getElementById("pinInput").value.trim();
+    const errEl = document.getElementById("lockError");
+    if (!input) {
+      errEl.innerText = "Please enter your PIN.";
+      return;
+    }
+    errEl.innerText = "Verifying...";
+    currentPin = input;
+
+    try {
+      const res = await fetch(getApiUrl());
+      const data = await res.json();
+      if (data && data.error === "Unauthorized") {
+        errEl.innerText = "Wrong PIN. Access denied.";
+        currentPin = "";
+        return;
+      }
+      localStorage.setItem(PIN_STORAGE_KEY, currentPin);
+      allTx = data;
+      localStorage.setItem(CACHE_KEY, JSON.stringify(allTx));
+      document.getElementById("lockScreen").style.display = "none";
+      document.getElementById("appContent").style.display = "block";
+      document.getElementById("monthFilter").value = todayStr().slice(0, 7);
+      buildDropdowns();
+      renderAll();
+    } catch {
+      errEl.innerText = "Connection failed. Check BASE_API_URL.";
+    }
+  }
+
+  function lockApp() {
+    localStorage.removeItem(PIN_STORAGE_KEY);
+    currentPin = "";
+    document.getElementById("pinInput").value = "";
+    document.getElementById("lockError").innerText = "";
+    document.getElementById("appContent").style.display = "none";
+    document.getElementById("lockScreen").style.display = "flex";
+  }
+
+  function norm(s) { return (s || "").toString().trim().toLowerCase(); }
+  function labelCase(s) {
+    const clean = (s || "").toString().trim();
+    if (!clean) return "";
+    return clean.split(" ").map(w => {
+      if (["ipo", "upi", "fd", "nse", "bse"].includes(w.toLowerCase())) return w.toUpperCase();
+      return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+    }).join(" ");
+  }
+  function formatINR(num) {
+    return "₹" + Number(num || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  }
+  function todayStr() {
+    return new Date().toISOString().split("T")[0];
+  }
+
+  function toggleFilters() {
+    const d = document.getElementById("filterDrawer");
+    const btn = document.getElementById("filterToggleBtn");
+    d.classList.toggle("open");
+    btn.classList.toggle("active-toggle", d.classList.contains("open"));
+  }
+
+  function resetFilters() {
+    document.getElementById("monthFilter").value = "";
+    document.getElementById("typeFilter").value = "ALL";
+    document.getElementById("categoryFilter").value = "ALL";
+    document.getElementById("paymentFilter").value = "ALL";
+    document.getElementById("searchInput").value = "";
+    renderAll();
+  }
+
+  function applyPreset(type, category, payment) {
+    document.getElementById("typeInput").value = type;
+    document.getElementById("categoryInput").value = category;
+    document.getElementById("paymentInput").value = payment;
+    onTypeChange();
+    document.getElementById("amountInput").focus();
+  }
+
+  function onTypeChange() {
+    const t = document.getElementById("typeInput").value;
+    const pInput = document.getElementById("personInput");
+    const nInput = document.getElementById("noteInput");
+    if (t === "Invested" || t === "Inv Return") {
+      pInput.placeholder = "Stock / Bond / IPO Name (e.g. TCS, NHAI Bond)";
+      nInput.placeholder = "Details (e.g. Qty, Buy price, Lot size, Dividend)";
+    } else if (t === "To Receive" || t === "To Pay") {
+      pInput.placeholder = "Person Name (e.g. Rahul, Amit)";
+      nInput.placeholder = "Reason (e.g. Movie ticket split, Cash borrowed)";
+    } else {
+      pInput.placeholder = "Person / Merchant Name (Optional)";
+      nInput.placeholder = "Note (e.g. Canteen lunch, Petrol)";
+    }
+  }
+
+  async function fetchTx() {
+    if (!currentPin) return;
+    const cached = localStorage.getItem(CACHE_KEY);
+    if (cached) {
+      try {
+        allTx = JSON.parse(cached);
+        buildDropdowns();
+        renderAll();
+        document.getElementById("statusMsg").innerText = `Showing ${allTx.length} entries (Syncing...)`;
+      } catch {}
+    }
+
+    try {
+      const res = await fetch(getApiUrl());
+      const data = await res.json();
+      if (data && data.error === "Unauthorized") {
+        lockApp();
+        return;
+      }
+      allTx = data;
+      localStorage.setItem(CACHE_KEY, JSON.stringify(allTx));
+      buildDropdowns();
+      renderAll();
+    } catch {
+      if (!cached) {
+        document.getElementById("statusMsg").innerText = "Error loading data. Check your API URL.";
+      }
+    }
+  }
+
+  function buildDropdowns() {
+    const cats = new Map();
+    const pays = new Map();
+    allTx.forEach(t => {
+      if (t.category) cats.set(norm(t.category), labelCase(t.category));
+      if (t.payment) pays.set(norm(t.payment), t.payment.trim());
+    });
+
+    const catSel = document.getElementById("categoryFilter");
+    const curCat = catSel.value;
+    catSel.innerHTML = `<option value="ALL">All Categories</option>`;
+    Array.from(cats.entries()).sort((a, b) => a[1].localeCompare(b[1])).forEach(([k, v]) => {
+      catSel.innerHTML += `<option value="${k}">${v}</option>`;
+    });
+    if (cats.has(curCat)) catSel.value = curCat;
+
+    const paySel = document.getElementById("paymentFilter");
+    const curPay = paySel.value;
+    paySel.innerHTML = `<option value="ALL">All Payment Methods</option>`;
+    Array.from(pays.entries()).sort((a, b) => a[1].localeCompare(b[1])).forEach(([k, v]) => {
+      paySel.innerHTML += `<option value="${k}">${v}</option>`;
+    });
+    if (pays.has(curPay)) paySel.value = curPay;
+  }
+
+  function updateCharts(expense, income, invested, invReturn, toReceive, toPay, expCatTotals, invCatTotals, payStats) {
+    const chartDefaults = {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: "#cbd5e1", font: { size: 11 } } } }
+    };
+
+    if (charts.overview) charts.overview.destroy();
+    charts.overview = new Chart(document.getElementById("overviewChart"), {
+      type: "bar",
+      data: {
+        labels: ["Spent", "Income", "Invested", "Inv Return", "Get Back", "To Pay"],
+        datasets: [{
+          label: "Amount (₹)",
+          data: [expense, income, invested, invReturn, toReceive, toPay],
+          backgroundColor: ["#ef4444", "#10b981", "#06b6d4", "#14b8a6", "#a855f7", "#f59e0b"],
+          borderRadius: 6
+        }]
+      },
+      options: {
+        ...chartDefaults,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: "#94a3b8", font: { size: 10 } }, grid: { display: false } },
+          y: { ticks: { color: "#94a3b8" }, grid: { color: "#334155" } }
+        }
+      }
+    });
+
+    if (charts.expenseCat) charts.expenseCat.destroy();
+    const expLabels = Object.keys(expCatTotals);
+    const expValues = Object.values(expCatTotals);
+    charts.expenseCat = new Chart(document.getElementById("expenseCatChart"), {
+      type: "doughnut",
+      data: {
+        labels: expLabels.length ? expLabels : ["No Expenses"],
+        datasets: [{
+          data: expValues.length ? expValues : [1],
+          backgroundColor: expValues.length
+            ? ["#ef4444", "#f97316", "#f59e0b", "#ec4899", "#8b5cf6", "#38bdf8"]
+            : ["#334155"],
+          borderWidth: 0
+        }]
+      },
+      options: chartDefaults
+    });
+
+    if (charts.investCat) charts.investCat.destroy();
+    const invLabels = Object.keys(invCatTotals);
+    const invValues = Object.values(invCatTotals);
+    charts.investCat = new Chart(document.getElementById("investCatChart"), {
+      type: "doughnut",
+      data: {
+        labels: invLabels.length ? invLabels : ["No Investments"],
+        datasets: [{
+          data: invValues.length ? invValues : [1],
+          backgroundColor: invValues.length
+            ? ["#06b6d4", "#10b981", "#3b82f6", "#a855f7", "#eab308", "#14b8a6"]
+            : ["#334155"],
+          borderWidth: 0
+        }]
+      },
+      options: chartDefaults
+    });
+
+    if (charts.payment) charts.payment.destroy();
+    const payLabels = Object.keys(payStats);
+    const payAmounts = payLabels.map(k => payStats[k].amount);
+    charts.payment = new Chart(document.getElementById("paymentChart"), {
+      type: "pie",
+      data: {
+        labels: payLabels.length ? payLabels.map(k => `${k} (${payStats[k].count}x)`) : ["No Data"],
+        datasets: [{
+          data: payAmounts.length ? payAmounts : [1],
+          backgroundColor: payAmounts.length
+            ? ["#38bdf8", "#10b981", "#f59e0b", "#a855f7", "#ef4444", "#06b6d4"]
+            : ["#334155"],
+          borderWidth: 0
+        }]
+      },
+      options: chartDefaults
+    });
+  }
+
+  function renderAll() {
+    const search = norm(document.getElementById("searchInput").value);
+    const month = document.getElementById("monthFilter").value;
+    const type = document.getElementById("typeFilter").value;
+    const cat = document.getElementById("categoryFilter").value;
+    const pay = document.getElementById("paymentFilter").value;
+
+    const activeCount = (month ? 1 : 0) + (type !== "ALL" ? 1 : 0) + (cat !== "ALL" ? 1 : 0) + (pay !== "ALL" ? 1 : 0);
+    document.getElementById("filterToggleBtn").innerText = activeCount > 0 ? `Filters (${activeCount})` : "Filters";
+
+    const filtered = allTx.filter(t => {
+      const mMonth = !month || (t.date || "").toString().startsWith(month);
+      const mType = type === "ALL" || norm(t.type) === norm(type);
+      const mCat = cat === "ALL" || norm(t.category) === cat;
+      const mPay = pay === "ALL" || norm(t.payment) === pay;
+      const blob = `${norm(t.category)} ${norm(t.person)} ${norm(t.note)} ${norm(t.payment)} ${norm(t.date)} ${norm(t.type)}`;
+      const mSearch = !search || blob.includes(search);
+      return mMonth && mType && mCat && mPay && mSearch;
+    });
+
+    filtered.sort((a, b) => (b.date || "").localeCompare(a.date || "") || Number(b.id) - Number(a.id));
+    lastFiltered = filtered;
+
+    let expense = 0, income = 0, invested = 0, invReturn = 0, toReceive = 0, toPay = 0;
+    const expCatTotals = {};
+    const invCatTotals = {};
+    const payStats = {};
+
+    filtered.forEach(t => {
+      const amt = Number(t.amount) || 0;
+      const tNorm = norm(t.type);
+      const pMethod = (t.payment || "UPI").toString().trim();
+
+      if (!payStats[pMethod]) payStats[pMethod] = { count: 0, amount: 0 };
+      payStats[pMethod].count += 1;
+      payStats[pMethod].amount += amt;
+
+      if (tNorm === "income") {
+        income += amt;
+      } else if (tNorm === "invested") {
+        invested += amt;
+        const cLabel = labelCase(t.category) || "Investment";
+        invCatTotals[cLabel] = (invCatTotals[cLabel] || 0) + amt;
+      } else if (tNorm === "inv return") {
+        invReturn += amt;
+      } else if (tNorm === "to receive") {
+        toReceive += amt;
+      } else if (tNorm === "to pay") {
+        toPay += amt;
+      } else {
+        expense += amt;
+        const cLabel = labelCase(t.category) || "General";
+        expCatTotals[cLabel] = (expCatTotals[cLabel] || 0) + amt;
+      }
+    });
+
+    let topMethod = "-";
+    let maxCount = 0;
+    Object.entries(payStats).forEach(([method, info]) => {
+      if (info.count > maxCount) {
+        maxCount = info.count;
+        topMethod = `${method} (${info.count}x • ${formatINR(info.amount)})`;
+      }
+    });
+
+    const netCash = (income + invReturn) - (expense + invested);
+    const invNet = invReturn - invested;
+
+    document.getElementById("totalExpense").innerText = formatINR(expense);
+    document.getElementById("topMethodText").innerText = `Most used: ${topMethod}`;
+    document.getElementById("totalIncome").innerText = formatINR(income);
+    document.getElementById("netCashText").innerText = `Cash Left: ${formatINR(netCash)}`;
+    document.getElementById("totalInvested").innerText = formatINR(invested);
+    document.getElementById("totalInvReturn").innerText = formatINR(invReturn);
+    document.getElementById("invNetText").innerText = `Net Inv Flow: ${invNet >= 0 ? "+" : ""}${formatINR(invNet)}`;
+    document.getElementById("totalToReceive").innerText = formatINR(toReceive);
+    document.getElementById("totalToPay").innerText = formatINR(toPay);
+    document.getElementById("statusMsg").innerText = `Showing ${filtered.length} of ${allTx.length} entries` + (month ? ` (${month})` : " (All Time)");
+
+    updateCharts(expense, income, invested, invReturn, toReceive, toPay, expCatTotals, invCatTotals, payStats);
+
+    const grid = document.getElementById("txGrid");
+    grid.innerHTML = "";
+    if (filtered.length === 0) {
+      grid.innerHTML = `<p style="color:var(--muted);">No entries found for this filter. Click <strong>Filters > Show All Time</strong> or <strong>+ Add</strong>.</p>`;
+      return;
+    }
+
+    filtered.forEach(t => {
+      const tNorm = norm(t.type);
+      let cardClass = "card";
+      let amtClass = "red-text";
+      let prefix = "-";
+      let badgeLabel = "Expense";
+
+      if (tNorm === "income") {
+        cardClass += " type-income"; amtClass = "green-text"; prefix = "+"; badgeLabel = "Income";
+      } else if (tNorm === "invested") {
+        cardClass += " type-invested"; amtClass = "cyan-text"; prefix = "↗ "; badgeLabel = "Invested";
+      } else if (tNorm === "inv return") {
+        cardClass += " type-invreturn"; amtClass = "teal-text"; prefix = "+"; badgeLabel = "Inv Return";
+      } else if (tNorm === "to receive") {
+        cardClass += " type-toreceive"; amtClass = "purple-text"; prefix = "⇄ "; badgeLabel = "Get From Other";
+      } else if (tNorm === "to pay") {
+        cardClass += " type-topay"; amtClass = "amber-text"; prefix = "⇄ "; badgeLabel = "Pay To Other";
+      }
+
+      const hasPerson = t.person && t.person !== "-" && t.person.toString().trim() !== "";
+      const personHtml = hasPerson ? `<span class="person-tag"> • ${t.person}</span>` : "";
+
+      const card = document.createElement("div");
+      card.className = cardClass;
+      card.innerHTML = `
+        <div>
+          <div class="card-top">
+            <div>
+              <span class="type-pill ${amtClass}">${badgeLabel}</span>
+              <div class="cat-title">${labelCase(t.category) || "General"}${personHtml}</div>
+              <div class="meta-line">${t.date || ""} • ${t.payment || "UPI"}</div>
+            </div>
+            <div class="amount-badge ${amtClass}">${prefix}${formatINR(t.amount)}</div>
+          </div>
+          ${t.note ? `<div class="note-line">${t.note}</div>` : ""}
+        </div>
+        <div class="card-actions">
+          ${(tNorm === "to receive" || tNorm === "to pay")
+            ? `<button type="button" class="settle" onclick="settleSplit('${t.id}')">Settle</button>`
+            : ""}
+          <button type="button" class="edit" onclick='editTx(${JSON.stringify(t).replace(/'/g, "&#39;")})'>Edit</button>
+          <button type="button" class="danger" onclick="deleteTx('${t.id}')">Del</button>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+  }
+
+  function exportCSV() {
+    if (!lastFiltered.length) return alert("No rows to export.");
+    const headers = ["ID", "Date", "Type", "Category", "Person_Or_Asset", "Amount", "Payment", "Note"];
+    const rows = lastFiltered.map(t => [
+      t.id, t.date, t.type, t.category, t.person, t.amount, t.payment,
+      `"${(t.note || "").toString().replace(/"/g, '""')}"`
+    ]);
+    const csv = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `finance_report_${todayStr()}.csv`;
+    link.click();
+  }
+
+  function toggleForm(reset = true) {
+    const f = document.getElementById("txForm");
+    f.classList.toggle("open");
+    if (reset) {
+      document.getElementById("formTitle").innerText = "Add Entry";
+      document.getElementById("editId").value = "";
+      document.getElementById("typeInput").value = "Expense";
+      document.getElementById("amountInput").value = "";
+      document.getElementById("categoryInput").value = "";
+      document.getElementById("paymentInput").value = "UPI";
+      document.getElementById("personInput").value = "";
+      document.getElementById("dateInput").value = todayStr();
+      document.getElementById("noteInput").value = "";
+      onTypeChange();
+    }
+  }
+
+  function editTx(t) {
+    toggleForm(false);
+    document.getElementById("formTitle").innerText = "Edit Entry";
+    document.getElementById("editId").value = t.id;
+    document.getElementById("typeInput").value = labelCase(t.type) || "Expense";
+    document.getElementById("amountInput").value = t.amount || "";
+    document.getElementById("categoryInput").value = t.category || "";
+    document.getElementById("paymentInput").value = t.payment || "UPI";
+    document.getElementById("personInput").value = t.person && t.person !== "-" ? t.person : "";
+    document.getElementById("dateInput").value = t.date || todayStr();
+    document.getElementById("noteInput").value = t.note || "";
+    onTypeChange();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function saveTx() {
+    const id = document.getElementById("editId").value;
+    const payload = {
+      action: id ? "update" : "add",
+      id: id,
+      type: document.getElementById("typeInput").value,
+      amount: parseFloat(document.getElementById("amountInput").value),
+      category: labelCase(document.getElementById("categoryInput").value) || "General",
+      payment: document.getElementById("paymentInput").value.trim() || "UPI",
+      person: document.getElementById("personInput").value.trim() || "-",
+      date: document.getElementById("dateInput").value || todayStr(),
+      note: document.getElementById("noteInput").value.trim()
+    };
+    if (!payload.amount || payload.amount <= 0) return alert("Enter a valid amount in ₹.");
+
+    document.getElementById("saveBtn").innerText = "Saving...";
+    await fetch(getApiUrl(), { method: "POST", body: JSON.stringify(payload) });
+    document.getElementById("saveBtn").innerText = "Save Entry";
+    toggleForm();
+    fetchTx();
+  }
+
+  async function settleSplit(id) {
+    const item = allTx.find(t => t.id.toString() === id.toString());
+    if (!item) return;
+    const isReceive = norm(item.type) === "to receive";
+    const msg = isReceive
+      ? `Mark ${formatINR(item.amount)} from ${item.person} as settled?`
+      : `Mark ${formatINR(item.amount)} paid to ${item.person} as settled?`;
+    if (!confirm(msg)) return;
+
+    await fetch(getApiUrl(), { method: "POST", body: JSON.stringify({ action: "delete", id }) });
+    fetchTx();
+  }
+
+  async function deleteTx(id) {
+    if (!confirm("Delete this entry?")) return;
+    await fetch(getApiUrl(), { method: "POST", body: JSON.stringify({ action: "delete", id }) });
+    fetchTx();
+  }
+
+  // Auto-open if PIN already saved on this device
+  if (currentPin) {
+    document.getElementById("lockScreen").style.display = "none";
+    document.getElementById("appContent").style.display = "block";
+    document.getElementById("monthFilter").value = todayStr().slice(0, 7);
+    fetchTx();
+  }
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js");
+  }
+</script>
+</body>
+</html>
